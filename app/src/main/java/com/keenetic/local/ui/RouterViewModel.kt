@@ -422,7 +422,7 @@ class RouterViewModel : ViewModel() {
                         val port = _savedPort.value
                         val user = _savedUsername.value
                         val https = _savedUseHttps.value
-                        login(host, port, user, savedPass, https)
+                        login(host, port, user, savedPass, https, encryptedStorage.getAccessToken().orEmpty())
                     }
                 }
             }
@@ -764,17 +764,26 @@ class RouterViewModel : ViewModel() {
         _isLoggedIn.value = false
     }
 
-    fun login(host: String, port: String, user: String, pass: String, useHttps: Boolean = false) {
+    fun login(
+        host: String,
+        port: String,
+        user: String,
+        pass: String,
+        useHttps: Boolean = false,
+        accessToken: String = ""
+    ) {
         viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
             try {
                 repository.initApi(host, port, useHttps)
+                repository.setAccessToken(accessToken)
                 val authResult = repository.authenticate(user, pass)
                 if (authResult.success) {
                     _isLoggedIn.value = true
                     _isDemoMode.value = false
                     encryptedStorage.savePassword(pass)
+                    if (accessToken.isNotBlank()) encryptedStorage.saveAccessToken(accessToken) else encryptedStorage.clearAccessToken()
                     dataStore.saveSettings(host, port, user, autoLogin = true, useHttps = useHttps)
                     refreshAll()
                 } else {
