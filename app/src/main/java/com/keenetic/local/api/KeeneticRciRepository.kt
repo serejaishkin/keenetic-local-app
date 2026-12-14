@@ -92,7 +92,9 @@ open class KeeneticRciRepository(
 
         // 1. Inject KeeneticOS access token when configured.
         val accessToken = accessTokenRef.get()
-        if (!accessToken.isNullOrBlank()) {
+        val isRouterOrigin = original.url.host.equals(currentHost, ignoreCase = true) &&
+            original.url.port.toString() == currentPort
+        if (!accessToken.isNullOrBlank() && isRouterOrigin) {
             reqBuilder.header("X-NDMA-TKN", accessToken)
         }
 
