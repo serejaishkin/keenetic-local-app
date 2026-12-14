@@ -332,16 +332,17 @@ open class KeeneticRciRepository(
                     "www=${www.take(80)} ndmData=${initialAuth.headers()["X-NDM-Data"] != null}"
             )
 
-            // KeeneticOS 5.2+ NDW4 interactive auth (проверяем в первую очередь, если объявлен)
-            if (www.contains("x-ndw4-interactive")) {
+            // KeeneticOS 5.2+ advertises the interactive scheme in WWW-Authenticate.
+            // Header values are case-insensitive by HTTP semantics; do not silently
+            // fall through to legacy SHA/MD5 after the router selected NDW4.
+            val usesNdw4 = www.contains("x-ndw4-interactive", ignoreCase = true)
+            if (usesNdw4) {
                 AppLogger.logInfo("auth", "Starting NDW4 interactive auth")
                 val ndw4 = authenticateNdw4(username, password)
                 AppLogger.logInfo("auth", "NDW4 result: success=${ndw4.success}, error=${ndw4.errorMessage ?: "-"}")
-                if (ndw4.success) return ndw4
-                lastNdw4Error = ndw4.errorMessage
-                // при явной ошибке проверки пароля не пытаемся legacy-фолбэки
-                if (ndw4.errorMessage?.contains("signature verification", true) == true ||
-                    ndw4.errorMessage?.contains("парол", true) == true) return ndw4
+                // A failed NDW4 exchange must not trigger legacy attempts: on 5.2+
+                // those requests are not a valid fallback and may increment lockout counters.
+                return ndw4
             }
 
             // 1. Calculate hash1 = MD5(username:realm:password)
