@@ -43,6 +43,7 @@ fun LoginScreen(viewModel: RouterViewModel) {
     val savedPort by viewModel.savedPort.collectAsState()
     val savedUsername by viewModel.savedUsername.collectAsState()
     val savedUseHttps by viewModel.savedUseHttps.collectAsState()
+    val savedAccessToken by viewModel.savedAccessToken.collectAsState()
     val isScanning by viewModel.isScanning.collectAsState()
     val discoveredRouters by viewModel.discoveredRouters.collectAsState()
 
@@ -53,6 +54,8 @@ fun LoginScreen(viewModel: RouterViewModel) {
     var port by remember { mutableStateOf("80") }
     var username by remember { mutableStateOf("admin") }
     var password by remember { mutableStateOf("") }
+    var accessToken by remember { mutableStateOf("") }
+    LaunchedEffect(savedAccessToken) { accessToken = savedAccessToken }
     var showPassword by remember { mutableStateOf(false) }
     var useHttps by remember { mutableStateOf(false) }
     var showAdvanced by remember { mutableStateOf(false) }
@@ -233,6 +236,17 @@ fun LoginScreen(viewModel: RouterViewModel) {
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
+                    value = accessToken,
+                    onValueChange = { accessToken = it },
+                    label = { Text("Access Token (необязательно)") },
+                    leadingIcon = {
+                        Icon(Icons.Default.Lock, contentDescription = null, tint = KeeneticColors.TextSecondary)
+                    },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
                     label = { Text("Пароль") },
@@ -304,7 +318,8 @@ fun LoginScreen(viewModel: RouterViewModel) {
                         port = port,
                         user = username,
                         pass = password,
-                        useHttps = useHttps
+                        useHttps = useHttps,
+                        accessToken = accessToken
                     )
                 },
                 modifier = Modifier
