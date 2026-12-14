@@ -1,6 +1,6 @@
 package com.keenetic.local.api
 
-import android.util.Base64
+import java.util.Base64
 import java.security.SecureRandom
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -80,8 +80,8 @@ object KeeneticNdw4Auth {
         return xor(ctx.clientKey, sig)
     }
 
-    fun b64e(b: ByteArray): String = Base64.encodeToString(b, Base64.NO_WRAP)
-    fun b64d(s: String): ByteArray = Base64.decode(s, Base64.DEFAULT)
+    fun b64e(b: ByteArray): String = Base64.getEncoder().encodeToString(b)
+    fun b64d(s: String): ByteArray = Base64.getMimeDecoder().decode(s.trim())
 
     fun sha3_512(data: ByteArray): ByteArray = Keccak.sha3_512(data)
 
@@ -188,198 +188,20 @@ object Keccak {
 }
 
 /**
- * Argon2id (RFC 9106) implementation for Keenetic NDW4 (p=1).
+ * Argon2id via BouncyCastle (RFC 9106).
  */
 object Argon2id {
-    private const val BLOCK_BYTES = 1024
-    private const val QWORDS = BLOCK_BYTES / 8
-    private const val VERSION = 0x13
-    private const val TYPE_ID = 2
-    private const val ARGON2_SYNC_POINTS = 4
-
     fun derive(password: ByteArray, salt: ByteArray, iterations: Int, memoryKiB: Int, parallelism: Int, hashLength: Int): ByteArray {
-        require(parallelism == 1) { "Only parallelism=1 supported" }
-        val mPrime = 4 * parallelism * (memoryKiB / (4 * parallelism)).coerceAtLeast(2)
-        val laneLen = mPrime / parallelism
-        val segmentLen = laneLen / ARGON2_SYNC_POINTS
-        val h0 = hPrime(password, salt, iterations, mPrime, parallelism, hashLength)
-        val mem = Array(mPrime) { LongArray(QWORDS) }
-        for (lane in 0 until parallelism) {
-            mem[lane * laneLen] = hBlock(h0, 0, lane)
-            mem[lane * laneLen + 1] = hBlock(h0, 1, lane)
-        }
-        var pseudoRands: LongArray? = null
-        for (pass in 0 until iterations) {
-            for (slice in 0 until ARGON2_SYNC_POINTS) {
-                val dataIndependent = (TYPE_ID == 2 && pass == 0 && slice < 2)
-                for (lane in 0 until parallelism) {
-                    if (dataIndependent) {
-                        pseudoRands = generateAddresses(pass, lane, slice, mPrime, iterations, segmentLen)
-                    }
-                    val start = if (pass == 0 && slice == 0) 2 else 0
-                    for (idx in start until segmentLen) {
-                        val cur = lane * laneLen + slice * segmentLen + idx
-                        val prev = if (cur % laneLen == 0) lane * laneLen + laneLen - 1 else cur - 1
-                        val rand = if (dataIndependent) pseudoRands!![idx] else mem[prev][0]
-                        val ref = indexAlpha(pass, slice, idx, lane, laneLen, segmentLen, parallelism, rand)
-                        val mixed = compress(mem[prev], mem[ref])
-                        mem[cur] = if (pass == 0) mixed else xorBlock(mem[cur], mixed)
-                    }
-                }
-            }
-        }
-        var finalBlock = mem[laneLen - 1].copyOf()
-        for (lane in 1 until parallelism) finalBlock = xorBlock(finalBlock, mem[(lane + 1) * laneLen - 1])
-        return hOut(finalBlock, hashLength)
-    }
-
-    private fun generateAddresses(pass: Int, lane: Int, slice: Int, mPrime: Int, t: Int, segmentLen: Int): LongArray {
-        val out = LongArray(segmentLen)
-        var addressBlock = LongArray(QWORDS)
-        var input = LongArray(QWORDS)
-        var counter = 0
-        var generated = 0
-        fun set32(arr: LongArray, qwordIdx: Int, v: Int) { arr[qwordIdx] = (v.toLong() and 0xFFFFFFFFL) }
-        while (generated < segmentLen) {
-            if (generated % QWORDS == 0) {
-                counter++
-                val zero = LongArray(QWORDS)
-                input = LongArray(QWORDS)
-                set32(input, 0, pass)
-                set32(input, 1, lane)
-                set32(input, 2, slice)
-                set32(input, 3, mPrime)
-                set32(input, 4, t)
-                set32(input, 5, TYPE_ID)
-                set32(input, 6, counter)
-                val tmp = compress(zero, input)      // G(ZERO, input)
-                addressBlock = compress(zero, tmp)   // G(ZERO, tmp)
-            }
-            out[generated] = addressBlock[generated % QWORDS]
-            generated++
-        }
-        return out
-    }
-
-    private fun indexAlpha(pass: Int, slice: Int, idx: Int, lane: Int, laneLen: Int, segmentLen: Int, p: Int, pseudoRand: Long): Int {
-        val j1 = (pseudoRand and 0xFFFFFFFFL)
-        val refLane = if (pass == 0 && slice == 0) lane else (((pseudoRand ushr 32) and 0xFFFFFFFFL) % p.toLong()).toInt()
-        val sameLane = refLane == lane
-        val area: Int
-        val startPos: Int
-        if (pass == 0) {
-            startPos = 0
-            area = if (slice == 0 || sameLane) slice * segmentLen + idx - 1 else slice * segmentLen - if (idx == 0) 1 else 0
-        } else {
-            startPos = ((slice + 1) * segmentLen) % laneLen
-            area = if (sameLane) laneLen - segmentLen + idx - 1 else laneLen - segmentLen - if (idx == 0) 1 else 0
-        }
-        val rel = (j1 * j1) ushr 32
-        val relPos = area - 1 - ((area.toLong() * rel) ushr 32).toInt()
-        return refLane * laneLen + (startPos + relPos) % laneLen
-    }
-
-    private fun hPrime(password: ByteArray, salt: ByteArray, t: Int, m: Int, p: Int, tagLen: Int): ByteArray {
-        val msg = le32(p) + le32(tagLen) + le32(m) + le32(t) + le32(VERSION) + le32(TYPE_ID) +
-            le32(password.size) + password + le32(salt.size) + salt + le32(0) + le32(0)
-        return hVar(msg, 64)
-    }
-
-    private fun hBlock(h0: ByteArray, blockIndex: Int, lane: Int): LongArray {
-        val msg = h0 + le32(blockIndex) + le32(lane)
-        return bytesToBlock(hVar(msg, BLOCK_BYTES))
-    }
-
-    private fun hOut(finalBlock: LongArray, tagLen: Int): ByteArray {
-        return hVar(blockToBytes(finalBlock), tagLen)
-    }
-
-    /** Argon2 variable-length hash H'^T(A) = Blake2b(LE32(T)||A) with output T. */
-    private fun hVar(msg: ByteArray, outLen: Int): ByteArray {
-        val a = le32(outLen) + msg
-        if (outLen <= 64) {
-            return Blake2b.hash(a, byteArrayOf(), outLen).copyOf(outLen)
-        }
-        var v = Blake2b.hash(a, byteArrayOf(), 64)
-        val out = ByteArray(outLen)
-        System.arraycopy(v, 0, out, 0, 32)
-        var off = 32
-        var remaining = outLen - 32
-        while (remaining > 64) {
-            v = Blake2b.hash(v, byteArrayOf(), 64)
-            System.arraycopy(v, 0, out, off, 32)
-            off += 32
-            remaining -= 32
-        }
-        v = Blake2b.hash(v, byteArrayOf(), remaining)
-        System.arraycopy(v, 0, out, off, remaining)
-        return out
-    }
-
-    private fun compress(x: LongArray, y: LongArray): LongArray {
-        val r = LongArray(QWORDS)
-        for (i in 0 until QWORDS) r[i] = x[i] xor y[i]
-        val z = r.copyOf()
-        for (i in 0 until 8) {
-            val b = i * 16
-            permute(z, b, b + 2, b + 4, b + 6, b + 8, b + 10, b + 12, b + 14)
-        }
-        for (i in 0 until 8) {
-            val b = i * 2
-            permute(z, b, b + 16, b + 32, b + 48, b + 64, b + 80, b + 96, b + 112)
-        }
-        for (i in 0 until QWORDS) z[i] = z[i] xor r[i]
-        return z
-    }
-
-    private fun permute(v: LongArray, i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, i6: Int, i7: Int) {
-        var v0 = v[i0]; var v1 = v[i0 + 1]
-        var v2 = v[i1]; var v3 = v[i1 + 1]
-        var v4 = v[i2]; var v5 = v[i2 + 1]
-        var v6 = v[i3]; var v7 = v[i3 + 1]
-        var v8 = v[i4]; var v9 = v[i4 + 1]
-        var v10 = v[i5]; var v11 = v[i5 + 1]
-        var v12 = v[i6]; var v13 = v[i6 + 1]
-        var v14 = v[i7]; var v15 = v[i7 + 1]
-
-        fun g(a0: Long, a1: Long, b0: Long, b1: Long, c0: Long, c1: Long, d0: Long, d1: Long): LongArray {
-            var A0 = a0; var A1 = a1; var B0 = b0; var B1 = b1; var C0 = c0; var C1 = c1; var D0 = d0; var D1 = d1
-            A0 = f(A0, B0); A1 = f(A1, B1)
-            D0 = rotr(D0 xor A0, 32); D1 = rotr(D1 xor A1, 32)
-            C0 = f(C0, D0); C1 = f(C1, D1)
-            B0 = rotr(B0 xor C0, 24); B1 = rotr(B1 xor C1, 24)
-            A0 = f(A0, B0); A1 = f(A1, B1)
-            D0 = rotr(D0 xor A0, 16); D1 = rotr(D1 xor A1, 16)
-            C0 = f(C0, D0); C1 = f(C1, D1)
-            B0 = rotr(B0 xor C0, 63); B1 = rotr(B1 xor C1, 63)
-            return longArrayOf(A0,A1,B0,B1,C0,C1,D0,D1)
-        }
-        var t = g(v0,v1,v4,v5,v8,v9,v12,v13); v0=t[0];v1=t[1];v4=t[2];v5=t[3];v8=t[4];v9=t[5];v12=t[6];v13=t[7]
-        t = g(v2,v3,v6,v7,v10,v11,v14,v15); v2=t[0];v3=t[1];v6=t[2];v7=t[3];v10=t[4];v11=t[5];v14=t[6];v15=t[7]
-        t = g(v0,v1,v6,v7,v8,v9,v14,v15); v0=t[0];v1=t[1];v6=t[2];v7=t[3];v8=t[4];v9=t[5];v14=t[6];v15=t[7]
-        t = g(v2,v3,v4,v5,v10,v11,v12,v13); v2=t[0];v3=t[1];v4=t[2];v5=t[3];v10=t[4];v11=t[5];v12=t[6];v13=t[7]
-
-        v[i0]=v0; v[i0+1]=v1; v[i1]=v2; v[i1+1]=v3; v[i2]=v4; v[i2+1]=v5; v[i3]=v6; v[i3+1]=v7
-        v[i4]=v8; v[i4+1]=v9; v[i5]=v10; v[i5+1]=v11; v[i6]=v12; v[i6+1]=v13; v[i7]=v14; v[i7+1]=v15
-    }
-
-    private fun f(a: Long, b: Long): Long = a + b + 2L * (a and 0xFFFFFFFFL) * (b and 0xFFFFFFFFL)
-    private fun rotr(x: Long, n: Int): Long = java.lang.Long.rotateRight(x, n)
-
-    private fun xorBlock(a: LongArray, b: LongArray) = LongArray(QWORDS) { a[it] xor b[it] }
-    private fun le32(v: Int) = byteArrayOf((v and 0xFF).toByte(), ((v ushr 8) and 0xFF).toByte(), ((v ushr 16) and 0xFF).toByte(), ((v ushr 24) and 0xFF).toByte())
-    private fun bytesToBlock(b: ByteArray): LongArray {
-        val out = LongArray(QWORDS)
-        for (i in 0 until QWORDS) {
-            var v = 0L
-            for (j in 0..7) v = v or ((b[i*8+j].toLong() and 0xFF) shl (8*j))
-            out[i] = v
-        }
-        return out
-    }
-    private fun blockToBytes(bl: LongArray): ByteArray {
-        val out = ByteArray(BLOCK_BYTES)
-        for (i in 0 until QWORDS) for (j in 0..7) out[i*8+j] = ((bl[i] ushr (8*j)) and 0xFF).toByte()
+        val params = org.bouncycastle.crypto.params.Argon2Parameters.Builder(org.bouncycastle.crypto.params.Argon2Parameters.ARGON2_id)
+            .withSalt(salt)
+            .withIterations(iterations)
+            .withMemoryAsKB(memoryKiB)
+            .withParallelism(parallelism)
+            .build()
+        val gen = org.bouncycastle.crypto.generators.Argon2BytesGenerator()
+        gen.init(params)
+        val out = ByteArray(hashLength)
+        gen.generateBytes(password, out)
         return out
     }
 }
