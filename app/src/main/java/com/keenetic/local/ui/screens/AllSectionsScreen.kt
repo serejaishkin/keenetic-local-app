@@ -79,7 +79,7 @@ fun AllSectionsScreen(
             title = "Сетевые правила",
             icon = Icons.Default.Rule,
             items = listOf(
-                SectionItem("Интернет-фильтры", Screen.DnsSettings.route, "DNS-фильтрация и защита"),
+                SectionItem("Интернет-фильтры", Screen.ContentFilter.route, "Профили и пресеты фильтрации DNS-запросов"),
                 SectionItem("Контентная фильтрация", Screen.ContentFilter.route, "NextDNS, SafeDNS, SkyDNS"),
                 SectionItem("Межсетевой экран", Screen.Firewall.route, "Правила фильтрации трафика"),
                 SectionItem("Переадресация портов", Screen.PortForwarding.route, "NAT и виртуальные серверы"),
