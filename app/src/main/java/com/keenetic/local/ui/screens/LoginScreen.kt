@@ -242,6 +242,7 @@ fun LoginScreen(viewModel: RouterViewModel) {
                     leadingIcon = {
                         Icon(Icons.Default.Lock, contentDescription = null, tint = KeeneticColors.TextSecondary)
                     },
+                    visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
