@@ -25,4 +25,16 @@ class EncryptedStorage(context: Context) {
     fun clearPassword() {
         sharedPreferences.edit().remove("saved_password").apply()
     }
+
+    fun saveAccessToken(token: String) {
+        sharedPreferences.edit().putString("access_token", token).apply()
+    }
+
+    fun getAccessToken(): String? {
+        return sharedPreferences.getString("access_token", null)
+    }
+
+    fun clearAccessToken() {
+        sharedPreferences.edit().remove("access_token").apply()
+    }
 }
