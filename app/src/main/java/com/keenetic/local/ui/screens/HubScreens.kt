@@ -118,6 +118,88 @@ object HubCatalog {
     val all: List<SectionItem> get() = (internet + network + management).flatMap { it.items }.distinctBy { it.route to it.title }
 }
 
+
+/**
+ * Глобальный поиск настроек. Ищет по всему каталогу разделов, а не только
+ * по текущей вкладке. Каталог остаётся единым источником навигации.
+ */
+@Composable
+fun GlobalSearchScreen(
+    onNavigate: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val normalizedQuery = query.trim()
+
+    val results = remember(normalizedQuery) {
+        if (normalizedQuery.isBlank()) emptyList()
+        else HubCatalog.all.filter { item ->
+            item.title.contains(normalizedQuery, ignoreCase = true) ||
+                item.subtitle.contains(normalizedQuery, ignoreCase = true)
+        }
+    }
+
+    SectionScaffold(
+        title = "Поиск настроек",
+        subtitle = "По всем разделам роутера",
+        onBack = onBack
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Что нужно найти?") },
+                placeholder = { Text("Например: DNS, порт, VPN, Wi-Fi") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Очистить")
+                        }
+                    }
+                }
+            )
+
+            when {
+                normalizedQuery.isBlank() -> {
+                    Text(
+                        "Введите название настройки или функции.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = KeeneticColors.TextSecondary
+                    )
+                }
+                results.isEmpty() -> {
+                    Text(
+                        "Ничего не найдено. Попробуйте другое название.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = KeeneticColors.TextSecondary
+                    )
+                }
+                else -> {
+                    SectionCard(
+                        title = "Результаты",
+                        icon = Icons.Default.Search,
+                        subtitle = "${results.size} разделов"
+                    ) {
+                        results.forEachIndexed { index, item ->
+                            HubRow(item, onNavigate)
+                            if (index < results.lastIndex) RowDivider()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun NetworkHubScreen(onNavigate: (String) -> Unit) =
     HubScreen("Интернет", "Подключения, приоритеты и параметры (как в веб-UI)", HubCatalog.internet, onNavigate, searchable = true)
