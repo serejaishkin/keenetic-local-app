@@ -114,6 +114,8 @@ class RouterViewModel : ViewModel() {
 
     private val _savedUseHttps = MutableStateFlow(false)
     val savedUseHttps: StateFlow<Boolean> = _savedUseHttps.asStateFlow()
+    private val _savedAccessToken = MutableStateFlow(encryptedStorage.getAccessToken().orEmpty())
+    val savedAccessToken: StateFlow<String> = _savedAccessToken.asStateFlow()
 
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
@@ -416,13 +418,14 @@ class RouterViewModel : ViewModel() {
         viewModelScope.launch {
             dataStore.autoLogin.collect { auto ->
                 if (auto && !_isLoggedIn.value) {
-                    val savedPass = encryptedStorage.getPassword()
-                    if (!savedPass.isNullOrBlank()) {
+                    val savedPass = encryptedStorage.getPassword().orEmpty()
+                    val savedToken = encryptedStorage.getAccessToken().orEmpty()
+                    if (savedPass.isNotBlank() || savedToken.isNotBlank()) {
                         val host = _savedIp.value
                         val port = _savedPort.value
                         val user = _savedUsername.value
                         val https = _savedUseHttps.value
-                        login(host, port, user, savedPass, https, encryptedStorage.getAccessToken().orEmpty())
+                        login(host, port, user, savedPass, https, savedToken)
                     }
                 }
             }
@@ -784,6 +787,7 @@ class RouterViewModel : ViewModel() {
                     _isDemoMode.value = false
                     encryptedStorage.savePassword(pass)
                     if (accessToken.isNotBlank()) encryptedStorage.saveAccessToken(accessToken) else encryptedStorage.clearAccessToken()
+                    _savedAccessToken.value = accessToken
                     dataStore.saveSettings(host, port, user, autoLogin = true, useHttps = useHttps)
                     refreshAll()
                 } else {
