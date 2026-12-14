@@ -79,6 +79,9 @@ fun MainAppContent() {
                             )
                         },
                         actions = {
+                            IconButton(onClick = { navController.navigate(Screen.GlobalSearch.route) }) {
+                                Icon(Icons.Default.Search, "Поиск настроек", tint = KeeneticColors.TextSecondary)
+                            }
                             IconButton(onClick = { viewModel.refreshAll() }) {
                                 Icon(Icons.Default.Refresh, "Обновить", tint = KeeneticColors.TextSecondary)
                             }
