@@ -71,6 +71,7 @@ dependencies {
     implementation(libs.androidx.security.crypto)
     implementation(libs.jsch)
     implementation("androidx.biometric:biometric:1.1.0")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.80")
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
