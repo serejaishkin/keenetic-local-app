@@ -43,6 +43,7 @@ fun LoginScreen(viewModel: RouterViewModel) {
     val savedPort by viewModel.savedPort.collectAsState()
     val savedUsername by viewModel.savedUsername.collectAsState()
     val savedUseHttps by viewModel.savedUseHttps.collectAsState()
+    val savedAccessToken by viewModel.savedAccessToken.collectAsState()
     val isScanning by viewModel.isScanning.collectAsState()
     val discoveredRouters by viewModel.discoveredRouters.collectAsState()
 
@@ -54,6 +55,7 @@ fun LoginScreen(viewModel: RouterViewModel) {
     var username by remember { mutableStateOf("admin") }
     var password by remember { mutableStateOf("") }
     var accessToken by remember { mutableStateOf("") }
+    LaunchedEffect(savedAccessToken) { accessToken = savedAccessToken }
     var showPassword by remember { mutableStateOf(false) }
     var useHttps by remember { mutableStateOf(false) }
     var showAdvanced by remember { mutableStateOf(false) }
