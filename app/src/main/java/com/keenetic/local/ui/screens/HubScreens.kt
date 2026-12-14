@@ -63,7 +63,7 @@ object HubCatalog {
             SectionItem("Контроль доступа Wi-Fi", Screen.WifiAcl.route, "Чёрные и белые списки MAC")
         )),
         SectionCategory("Сетевые правила", Icons.Default.Rule, listOf(
-            SectionItem("Интернет-фильтры", Screen.DnsSettings.route, "DNS-фильтрация и защита"),
+            SectionItem("Интернет-фильтры", Screen.ContentFilter.route, "Профили и пресеты фильтрации DNS-запросов"),
             SectionItem("Контентная фильтрация", Screen.ContentFilter.route, "NextDNS, SafeDNS, SkyDNS"),
             SectionItem("Межсетевой экран", Screen.Firewall.route, "Правила фильтрации трафика"),
             SectionItem("Переадресация портов", Screen.PortForwarding.route, "NAT и виртуальные серверы"),
