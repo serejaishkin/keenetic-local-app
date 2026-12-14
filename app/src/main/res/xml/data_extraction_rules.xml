@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="sharedpref" path="secret_shared_prefs.xml"/>
         <include domain="sharedpref" path="."/>
         <exclude domain="sharedpref" path="device_encrypted_prefs.xml"/>
     </cloud-backup>
