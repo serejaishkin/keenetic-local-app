@@ -18,6 +18,7 @@ sealed class Screen(val route: String, val title: String) {
     data object NetworkHub : Screen("hub_network", "Сеть")
     data object ProtectHub : Screen("hub_protect", "Защита")
     data object MoreHub : Screen("hub_more", "Ещё")
+    data object GlobalSearch : Screen("global_search", "Поиск настроек")
     data object PortForwarding : Screen("port_forwarding", "Переадресация портов")
     data object Firewall : Screen("firewall", "Межсетевой экран")
     data object StaticRoutes : Screen("static_routes", "Маршрутизация")
@@ -103,6 +104,12 @@ fun KeeneticNavHost(
         }
         composable(Screen.MoreHub.route) {
             MoreHubScreen(onNavigate = { route -> navController.navigate(route) })
+        }
+        composable(Screen.GlobalSearch.route) {
+            GlobalSearchScreen(
+                onNavigate = { route -> navController.navigate(route) },
+                onBack = { navController.popBackStack() }
+            )
         }
         composable(Screen.AllSections.route) {
             AllSectionsScreen(onNavigate = { route -> navController.navigate(route) })
