@@ -55,6 +55,7 @@ open class KeeneticRciRepository(
 
     // Authentication header state (e.g. "Bearer <token>" or "Basic <base64>")
     private val authHeaderRef = AtomicReference<String?>(null)
+    private val accessTokenRef = AtomicReference<String?>(null)
 
     // Thread-safe map for session cookies (e.g., sys_auth)
     protected val rawCookies = ConcurrentHashMap<String, String>()
@@ -89,13 +90,19 @@ open class KeeneticRciRepository(
         val original = chain.request()
         val reqBuilder = original.newBuilder()
 
-        // 1. Inject Authorization header if configured
+        // 1. Inject KeeneticOS access token when configured.
+        val accessToken = accessTokenRef.get()
+        if (!accessToken.isNullOrBlank()) {
+            reqBuilder.header("X-NDMA-TKN", accessToken)
+        }
+
+        // 2. Inject Authorization header if configured
         val authHeader = authHeaderRef.get()
         if (!authHeader.isNullOrBlank()) {
             reqBuilder.header("Authorization", authHeader)
         }
 
-        // 2. Inject session cookies if present
+        // 3. Inject session cookies if present
         if (rawCookies.isNotEmpty()) {
             val cookieHeaderVal = rawCookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
             reqBuilder.header("Cookie", cookieHeaderVal)
@@ -103,7 +110,7 @@ open class KeeneticRciRepository(
 
         val response = chain.proceed(reqBuilder.build())
 
-        // 3. Extract any Set-Cookie headers regardless of HTTP status (200, 401, etc.)
+        // 4. Extract any Set-Cookie headers regardless of HTTP status (200, 401, etc.)
         val setCookies = response.headers("Set-Cookie")
         for (header in setCookies) {
             val parts = header.split(";")
@@ -244,6 +251,11 @@ open class KeeneticRciRepository(
         authHeaderRef.set(header)
     }
 
+    /** Configure KeeneticOS access token sent as X-NDMA-TKN. */
+    fun setAccessToken(token: String?) {
+        accessTokenRef.set(token?.trim()?.takeIf { it.isNotEmpty() })
+    }
+
     /**
      * Retrieve the current Authorization header, if any.
      */
@@ -278,6 +290,7 @@ open class KeeneticRciRepository(
      */
     fun clearAuth() {
         authHeaderRef.set(null)
+        accessTokenRef.set(null)
         rawCookies.clear()
     }
 
