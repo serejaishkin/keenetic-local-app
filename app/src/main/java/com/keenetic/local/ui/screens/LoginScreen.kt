@@ -53,6 +53,7 @@ fun LoginScreen(viewModel: RouterViewModel) {
     var port by remember { mutableStateOf("80") }
     var username by remember { mutableStateOf("admin") }
     var password by remember { mutableStateOf("") }
+    var accessToken by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var useHttps by remember { mutableStateOf(false) }
     var showAdvanced by remember { mutableStateOf(false) }
@@ -233,6 +234,16 @@ fun LoginScreen(viewModel: RouterViewModel) {
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
+                    value = accessToken,
+                    onValueChange = { accessToken = it },
+                    label = { Text("Access Token (необязательно)") },
+                    leadingIcon = {
+                        Icon(Icons.Default.Lock, contentDescription = null, tint = KeeneticColors.TextSecondary)
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
                     label = { Text("Пароль") },
@@ -304,7 +315,8 @@ fun LoginScreen(viewModel: RouterViewModel) {
                         port = port,
                         user = username,
                         pass = password,
-                        useHttps = useHttps
+                        useHttps = useHttps,
+                        accessToken = accessToken
                     )
                 },
                 modifier = Modifier
